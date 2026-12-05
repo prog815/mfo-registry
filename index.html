@@ -26,7 +26,8 @@
       "https://m.vk.ru/alekseyenin",
       "https://t.me/AlekseyEnin",
       "https://max.ru/channel_prog815",
-      "https://www.linkedin.com/in/eavprog/"
+      "https://www.linkedin.com/in/eavprog/",
+      "https://x.com/EninAleksey"
     ]
   }
 }
@@ -60,7 +61,7 @@
   :root{
     --bg:#f5f7fb; --panel:#ffffff; --ink:#0f172a; --muted:#5b6b7f;
     --line:#e2e8f0; --brand:#2563eb; --brand-d:#1d4ed8; --accent:#eff6ff;
-    --mark:#fef08a; --shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);
+    --mark:#fef08a; --shadow:0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06);
     --radius:16px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     --od:#7c3aed; --od-bg:#f3e8ff;
     --ok:#166534; --ok-bg:#dcfce7; --ok-bd:#bbf7d0;
@@ -89,6 +90,7 @@
   a:hover{text-decoration:underline;}
   .wrap{max-width:980px;margin:0 auto;padding:0 14px}
 
+  /* Баннер хаба (v1.0.1 — адаптивный, с тёмной темой) */
   .klassik-banner{display:block;max-width:1200px;margin:0 auto;padding:8px 16px;text-decoration:none;opacity:.9}
   .klassik-banner:hover{opacity:1}
   .klassik-banner img{display:block;width:100%;height:auto}
@@ -220,6 +222,7 @@
   .chip a{color:var(--brand); text-decoration:none}
   .chip a:hover{text-decoration:underline}
 
+  /* Серая плашка исключения — продуктовое ядро МФО (НЕ красная, без даты/причины) */
   .note-excl{
     font-size:12.5px; color:var(--muted);
     background:var(--bad-bg); border:1px solid var(--bad-bd);
@@ -297,8 +300,9 @@
 </head>
 <body>
 
+<!-- Ссылка на центральный хаб (v1.0.1) -->
 <a class="klassik-banner" href="https://prog815.github.io/" title="На главную — все справочники">
-  <img src="https://prog815.github.io/banner.svg?v=1.0.0" alt="Экосистема «Классик» — все справочники">
+  <img src="https://prog815.github.io/banner.svg?v=1.0.1" alt="Экосистема «Классик» — все справочники">
 </a>
 
 <div class="wrap">
@@ -353,7 +357,7 @@
     <div class="links">
       <div>
         <div class="row-label">Источник данных (машиночитаемый снимок):</div>
-        <a href="https://www.cbr.ru/vfs/finmarkets/files/supervision/list_mfo.xlsx" target="_blank" rel="noopener">Банк России — Государственный реестр МФО (Excel)</a>
+        <a href="https://cbr.ru/vfs/finmarkets/files/supervision/list_mfo.xlsx" target="_blank" rel="noopener">Банк России — Государственный реестр МФО (Excel)</a>
       </div>
       <div>
         <div class="row-label">Первоисточники для сверки:</div>
@@ -362,14 +366,15 @@
       </div>
       <div>
         <div class="row-label">Экосистема проектов:</div>
-        <a href="https://prog815.github.io/" title="Перейти на центральный хаб «Классик»">Центральный хаб «Классик»</a>
+        <a href="https://prog815.github.io/" target="_blank" rel="noopener" title="Перейти на центральный хаб «Классик»">Центральный хаб «Классик»</a>
       </div>
       <div>
         <div class="row-label">Обсуждение проекта и обратная связь:</div>
         <a href="https://m.vk.ru/alekseyenin" target="_blank" rel="me noopener">ВКонтакте</a> ·
         <a href="https://t.me/AlekseyEnin" target="_blank" rel="me noopener">Telegram</a> ·
         <a href="https://max.ru/channel_prog815" target="_blank" rel="me noopener">MAX</a> ·
-        <a href="https://www.linkedin.com/in/eavprog/" target="_blank" rel="me noopener">LinkedIn</a>
+        <a href="https://www.linkedin.com/in/eavprog/" target="_blank" rel="me noopener">LinkedIn</a> ·
+        <a href="https://x.com/EninAleksey" target="_blank" rel="me noopener">X</a>
       </div>
     </div>
 
@@ -396,6 +401,9 @@
   var activeDeepLinkCode = null;
   var view = { list: [], shown: 0 };
   var loadingInterval = null;
+
+  // Миграция на хаб: данные читаются отсюда (тот же origin => CORS не нужен)
+  var HUB_DATA = 'https://prog815.github.io/data/mfo/';
 
   var els = {
     q: document.getElementById('q'),
@@ -448,6 +456,15 @@
   function normName(s){ return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
   function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 
+  // Русское склонение: [1, 2-4, 5+]
+  function plural(n, forms){
+    n = Math.abs(n) % 100; var n1 = n % 10;
+    if (n > 10 && n < 20) return forms[2];
+    if (n1 > 1 && n1 < 5) return forms[1];
+    if (n1 === 1) return forms[0];
+    return forms[2];
+  }
+
   function highlight(text, tokens){
     if(!tokens || !tokens.length || !text) return esc(text);
     var html = esc(text);
@@ -458,6 +475,16 @@
       html = html.replace(re, '<mark>$1</mark>');
     }
     return html;
+  }
+
+  // Устойчивое форматирование даты: DD.MM.YYYY проходит как есть, ISO YYYY-MM-DD переформатируется
+  function formatDate(s){
+    if(!s) return '';
+    s = String(s).trim();
+    if(s.indexOf('.') !== -1) return s;
+    var p = s.split('-');
+    if(p.length === 3 && /^\d{4}$/.test(p[0])) return p[2] + '.' + p[1] + '.' + p[0];
+    return s;
   }
 
   async function loadJsonGz(url){
@@ -489,11 +516,9 @@
     try{
       startLoadingTicker();
 
-      var base = location.pathname.replace(/index\.html$/, '');
-      if(base.charAt(base.length - 1) !== '/') base += '/';
-
-      var raw = await loadJsonGz(base + 'mfo.json.gz');
-      META = await loadJsonGz(base + 'mfo_meta.json.gz');
+      // Чтение с хаба (миграция v2.0). Тот же origin => без CORS; cache:'no-cache' внутри loadJsonGz.
+      var raw = await loadJsonGz(HUB_DATA + 'mfo.json.gz');
+      META = await loadJsonGz(HUB_DATA + 'mfo_meta.json.gz');
 
       if(!Array.isArray(raw)) throw new Error('bad data shape');
 
@@ -522,7 +547,17 @@
 
       if(META){
         ACT_DATE = META.actualization_date || '—';
-        els.footstats.textContent = 'В справочнике ' + fmt(META.records_count) + ' записей.';
+
+        // Статистика футера: разбивка по статусам через plural() (контракт линейки)
+        var total = DATA.length;
+        var activeCount = 0, excludedCount = 0;
+        DATA.forEach(function(r){
+          if (r.status === 'Действующая') activeCount++;
+          else if (r.status.indexOf('Исключ') !== -1) excludedCount++;
+        });
+        els.footstats.textContent =
+          'В справочнике ' + fmt(total) + ' ' + plural(total, ['запись','записи','записей']) + '. ' +
+          fmt(activeCount) + ' действующих · ' + fmt(excludedCount) + ' исключённых. Все организации из выгрузки.';
         els.footdate.textContent = 'Данные актуальны на: ' + ACT_DATE;
 
         var types = new Set();
@@ -546,7 +581,7 @@
           els.filterStatus.appendChild(opt);
         });
 
-        // Дефолт: только действующие
+        // Дефолт: только действующие (продуктовое ядро МФО — соотношение ~1:12)
         if(Array.from(statuses).indexOf('Действующая') !== -1){
           els.filterStatus.value = 'Действующая';
         }
@@ -555,6 +590,7 @@
       stopLoadingTicker();
       els.status.style.display = 'none';
 
+      // Deep-link: ?code=<рег. номер> и поддержка ?q= (контракт линейки)
       var urlParams = new URLSearchParams(window.location.search);
       var codeParam = urlParams.get('code');
       if(codeParam){
@@ -566,6 +602,9 @@
         } else {
           els.q.value = codeParam;
         }
+      } else {
+        var qParam = urlParams.get('q');
+        if(qParam) els.q.value = qParam;
       }
 
       runSearch();
@@ -597,6 +636,7 @@
 
     view.list = DATA.filter(function(r){
       if(tokens.length > 0){
+        // Haystack БЕЗ полей фильтров (Тип, Статус) — контракт МФО
         var blob = normName([
           r.reg_num, r.name, r.short_name, r.inn, r.ogrn, r.address,
           r.sites.join(' '), r.domains.join(' '),
@@ -640,6 +680,7 @@
   function appendPage(){
     var total = view.list.length;
     if(total === 0){
+      // No-result: продуктовое ядро МФО — «Не найдено в выгрузке», без утверждения об исключении
       if(activeDeepLinkCode){
         els.results.innerHTML = '<div style="padding:32px 4px;text-align:center;color:var(--muted)">Не найдено в выгрузке на ' + esc(ACT_DATE) + '.<br>Запись с рег. номером «' + esc(activeDeepLinkCode) + '» отсутствует.<br><br>Нажмите «Очистить», чтобы увидеть весь реестр.</div>';
       } else {
@@ -712,13 +753,13 @@
       'ИНН: ' + r.inn + ' · ОГРН: ' + r.ogrn
     ];
     if(r.sites.length) shareLines.push('Сайты: ' + r.sites.join(', '));
-    if(r.date_in) shareLines.push('Дата внесения: ' + r.date_in);
+    if(r.date_in) shareLines.push('Дата внесения: ' + formatDate(r.date_in));
     shareLines.push('Источник: Банк России, выгрузка на ' + ACT_DATE);
     var shareText = shareLines.join('\n');
 
     var details = [];
     details.push('<div title="Идентификационный номер налогоплательщика · Основной государственный регистрационный номер"><span class="lbl">ИНН:</span> <span class="val">' + highlight(r.inn, queryTokens) + '</span> · <span class="lbl">ОГРН:</span> <span class="val">' + highlight(r.ogrn, queryTokens) + '</span></div>');
-    if(r.date_in) details.push('<div title="Дата внесения сведений о юридическом лице в реестр"><span class="lbl">Внесена в реестр:</span> <span class="val">' + highlight(r.date_in, queryTokens) + '</span></div>');
+    if(r.date_in) details.push('<div title="Дата внесения сведений о юридическом лице в реестр"><span class="lbl">Внесена в реестр:</span> <span class="val">' + highlight(formatDate(r.date_in), queryTokens) + '</span></div>');
     if(r.address) details.push('<div title="Адрес, указанный в ЕГРЮЛ"><span class="lbl">Адрес:</span> <span class="val">' + highlight(r.address, queryTokens) + '</span></div>');
     if(r.phones.length) details.push('<div title="Номера контактных телефонов"><span class="lbl">Телефон:</span> <span class="val">' + highlight(r.phones.join(', '), queryTokens) + '</span></div>');
     if(r.emails.length) details.push('<div title="Адреса электронной почты"><span class="lbl">Email:</span> <span class="val">' + highlight(r.emails.join(', '), queryTokens) + '</span></div>');
@@ -743,8 +784,9 @@
     var statusCls = r.status === 'Действующая' ? 'status-active' : 'status-bad';
     var typeCls = r.type === 'МФК' ? 'type-mfk' : (r.type === 'МКК' ? 'type-mkk' : '');
 
+    // Серая плашка исключения — продуктовое ядро МФО. Дата/причина НЕ указываются (их нет в выгрузке).
     var noteHtml = '';
-    if(r.status === 'Исключённая'){
+    if(r.status.indexOf('Исключ') !== -1){
       noteHtml = '<div class="note-excl" title="Пояснение по исключённым записям">Организация исключена из реестра. Дата и причина исключения в выгрузке Банка России не указываются.</div>';
     }
 
